@@ -1,0 +1,63 @@
+# File: k8s/database-manifests.yml
+
+# --- Objeto 1: O Serviço (Service) ---
+# O Serviço é o "endereço de rede" fixo para nosso banco de dados dentro do cluster.
+# A nossa API vai se conectar a 'postgres-service', não a um IP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service # O nome que usaremos para a conexão
+spec:
+  selector:
+    app: postgres # Encontra os Pods que têm esta 'label'
+  ports:
+    - protocol: TCP
+      port: 5432 # A porta que outros serviços no cluster usarão para se conectar
+      targetPort: 5432 # A porta que o contêiner do Postgres está escutando
+
+---
+
+# --- Objeto 2: A Aplicação "Stateful" (StatefulSet) ---
+# Usamos um StatefulSet para aplicações que precisam de armazenamento estável, como um banco de dados.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-statefulset
+spec:
+  serviceName: "postgres-service"
+  replicas: 1 # Queremos apenas uma instância do nosso banco de dados
+  selector:
+    matchLabels:
+      app: postgres
+  template: # Este é o "molde" para o nosso Pod (o contêiner em execução)
+    metadata:
+      labels:
+        app: postgres # A 'label' que o nosso Serviço usa para encontrar este Pod
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:14-alpine # A mesma imagem que usamos antes
+          ports:
+            - containerPort: 5432
+          env: # As mesmas variáveis de ambiente
+            - name: POSTGRES_USER
+              value: "user"
+            - name: POSTGRES_PASSWORD
+              value: "password"
+            - name: POSTGRES_DB
+              value: "book_catalog_db"
+          volumeMounts:
+            # Diz ao contêiner: "Monte o volume persistente 'postgres-storage'
+            # no diretório '/var/lib/postgresql/data'."
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+  # --- Objeto 3 (embutido): A Requisição de Volume (PersistentVolumeClaim) ---
+  # Aqui é onde pedimos ao Kubernetes um "pedaço de disco rígido".
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-storage
+      spec:
+        accessModes: [ "ReadWriteOnce" ] # O volume pode ser montado para leitura/escrita por um único nó
+        resources:
+          requests:
+            storage: 1Gi # Pedimos 1 Gigabyte de espaço em disco

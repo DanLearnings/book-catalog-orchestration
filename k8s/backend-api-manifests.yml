@@ -1,0 +1,58 @@
+# File: k8s/backend-api-manifests.yml
+
+# --- Objeto 1: O Serviço (Service) da API ---
+# Este serviço expõe nossa API DENTRO do cluster. O Frontend se conectará a 'backend-api-service'.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-api-service
+spec:
+  # O tipo 'ClusterIP' é o padrão e significa que o serviço só é acessível de dentro do cluster.
+  type: ClusterIP
+  selector:
+    app: book-catalog-api # Encontra os Pods da nossa API
+  ports:
+    - protocol: TCP
+      port: 80 # A porta que o serviço expõe (padrão HTTP)
+      targetPort: 8080 # A porta que o nosso contêiner Spring Boot está escutando
+
+---
+
+# --- Objeto 2: A Aplicação "Stateless" (Deployment) ---
+# Usamos um Deployment para aplicações sem estado, como nossa API,
+# pois é fácil de escalar e atualizar.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-api-deployment
+spec:
+  replicas: 1 # Começaremos com 1 cópia da nossa API, mas poderíamos escalar para 3, 5, etc.
+  selector:
+    matchLabels:
+      app: book-catalog-api
+  template: # O molde para os Pods da nossa API
+    metadata:
+      labels:
+        app: book-catalog-api # A 'label' que o serviço usa
+    spec:
+      containers:
+        - name: book-catalog-api
+          # Puxa a imagem que nossa pipeline publicou!
+          image: ghcr.io/danlearnings/book-catalog-api:main
+          
+          imagePullPolicy: Always # <-- ADICIONE ESTA LINHA
+          # IMPORTANTE: Se o seu GHCR for privado, você precisará de um 'imagePullSecrets'.
+          # Como o seu é público, isso não é necessário.
+          ports:
+            - containerPort: 8080
+          env: # As variáveis de ambiente para conectar ao banco
+            - name: SPRING_DATASOURCE_URL
+              # A MÁGICA: Conectando ao nome do serviço do Postgres que criamos antes!
+              value: "jdbc:postgresql://postgres-service:5432/book_catalog_db"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "user"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "password"
+            # Boa prática: informar ao Hibernate qual dialeto usar.
+            - name: SPRING_JPA_DATABASE-PLATFORM
+              value: "org.hibernate.dialect.PostgreSQLDialect"

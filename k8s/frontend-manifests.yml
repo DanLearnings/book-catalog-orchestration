@@ -1,0 +1,74 @@
+# File: k8s/frontend-manifests.yml (VERSÃO CORRIGIDA)
+
+# --- Service do Frontend (sem alterações) ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+spec:
+  type: ClusterIP
+  selector:
+    app: book-catalog-frontend
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 80
+
+---
+
+# --- Deployment do Frontend (sem alterações) ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: book-catalog-frontend
+  template:
+    metadata:
+      labels:
+        app: book-catalog-frontend
+    spec:
+      containers:
+        - name: book-catalog-frontend
+          image: ghcr.io/danlearnings/book-catalog-frontend:main
+          imagePullPolicy: Always # <-- ADICIONE ESTA LINHA
+          ports:
+            - containerPort: 80
+
+---
+
+# --- Ingress (COM AS CORREÇÕES) ---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: book-catalog-ingress
+  annotations:
+    # Removemos a anotação 'rewrite-target' global e a tornaremos mais específica
+spec:
+  # A CORREÇÃO MAIS IMPORTANTE:
+  # Dizemos explicitamente que este Ingress deve ser gerenciado pelo 'nginx' controller.
+  ingressClassName: nginx
+  rules:
+    - host: localhost
+      http:
+        paths:
+          # Regra 1: Requisições para a API
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: backend-api-service
+                port:
+                  number: 80
+          
+          # Regra 2: Qualquer outra requisição vai para o Frontend
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend-service
+                port:
+                  number: 80
